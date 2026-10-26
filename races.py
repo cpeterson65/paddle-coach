@@ -12,6 +12,12 @@ UPCOMING_RACES = [
         "distance": "8 miles",
     },
     {
+        "name": "Peanut Island",
+        "location": "Riviera Beach, FL",
+        "date": "November 20, 2026",
+        "distance": "4 miles",
+    },
+    {
         "name": "Gene Bergman",
         "location": "Ft. Lauderdale, FL",
         "date": "January 14, 2027",
@@ -52,11 +58,5 @@ UPCOMING_RACES = [
         "location": "Riviera Beach, FL",
         "date": "July 12, 2027",
         "distance": "6 miles",
-    },
-    {
-        "name": "Peanut Island",
-        "location": "Riviera Beach, FL",
-        "date": "October 15, 2027",  # Approximate — update when confirmed
-        "distance": "4 miles",
     },
 ]
