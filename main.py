@@ -425,7 +425,7 @@ def run_paddle_coach():
         + "\n\nNEXT 7 DAYS (use these exact dates when planning workouts and the 3-session preview):\n" + next_7_days_text
         + "\n\nRECENT TRAINING CONTEXT:\n" + training_context
         + "\n\nRECENT WORKOUTS (last 10 paddles, most recent first):\n" + workout_summary
-        + "\n\nWrite a coaching briefing with exactly these four sections. "
+        + "\n\nWrite a coaching briefing with exactly these three sections. "
         "No markdown symbols like ** or ###. Write like a real coach, not a robot.\n\n"
 
         "1. PERFORMANCE SUMMARY\n"
@@ -433,6 +433,9 @@ def run_paddle_coach():
         "Tell him honestly how his training is tracking toward his next race.\n\n"
 
         "2. NEXT WORKOUT\n"
+        "The very first line of this section MUST be exactly: SESSION TYPE: followed by ONE of these labels, "
+        "and nothing else on that line: EASY RECOVERY, LONG ENDURANCE, INTERVALS, RACE DAY, REST DAY. "
+        "The label must match the session you prescribe below it. Then continue on the next line.\n"
         "Design the next session that fits his periodization toward the next race. "
         "Rules:\n"
         "- If he has had 2 or more consecutive rest days, the body is recovered — prescribe a quality session.\n"
@@ -477,12 +480,17 @@ def run_paddle_coach():
 # PARSE AI ADVICE INTO SECTIONS
 # ----------------------------------------
 def parse_sections(advice):
-    sections = {"PERFORMANCE SUMMARY": "", "NEXT WORKOUT": "", "STROKE TIP": ""}
+    sections = {"PERFORMANCE SUMMARY": "", "NEXT WORKOUT": "", "STROKE TIP": "", "SESSION TYPE": ""}
     current_section = None
     for line in advice.strip().split("\n"):
         stripped = line.strip()
+        # The AI is asked to start the Next Workout section with "SESSION TYPE: <label>".
+        # Capture that label separately so it can drive the card title and color.
+        if stripped.upper().replace("*", "").startswith("SESSION TYPE"):
+            sections["SESSION TYPE"] = stripped.replace("*", "").split(":", 1)[-1].strip()
+            continue
         matched = False
-        for key in sections:
+        for key in ("PERFORMANCE SUMMARY", "NEXT WORKOUT", "STROKE TIP"):
             if key in stripped.upper():
                 current_section = key
                 matched = True
@@ -511,9 +519,9 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         )
         datasets = (
             '{ label: "Paddle", data: ' + paddle_data + ', backgroundColor: "#3a7bd5", borderRadius: 4, stack: "stack" },'
-            '{ label: "Intervals", data: ' + interval_data + ', backgroundColor: "#9b59b6", borderRadius: 4, stack: "stack" },'
-            '{ label: "Race", data: ' + race_data + ', backgroundColor: "#ff6b35", borderRadius: 4, stack: "stack" },'
-            '{ label: "Strength", data: ' + strength_data + ', backgroundColor: "#34c759", borderRadius: 4, stack: "stack" }'
+            '{ label: "Intervals", data: ' + interval_data + ', backgroundColor: "#ff8a3d", borderRadius: 4, stack: "stack" },'
+            '{ label: "Race", data: ' + race_data + ', backgroundColor: "#e5484d", borderRadius: 4, stack: "stack" },'
+            '{ label: "Strength", data: ' + strength_data + ', backgroundColor: "#9b59b6", borderRadius: 4, stack: "stack" }'
         )
     else:
         # Effort / suffer score chart — same colors, different metric
@@ -527,9 +535,9 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         )
         datasets = (
             '{ label: "Paddle", data: ' + paddle_effort + ', backgroundColor: "#3a7bd5", borderRadius: 4, stack: "stack" },'
-            '{ label: "Intervals", data: ' + interval_effort + ', backgroundColor: "#9b59b6", borderRadius: 4, stack: "stack" },'
-            '{ label: "Race", data: ' + race_effort + ', backgroundColor: "#ff6b35", borderRadius: 4, stack: "stack" },'
-            '{ label: "Strength", data: ' + strength_data + ', backgroundColor: "#34c759", borderRadius: 4, stack: "stack" }'
+            '{ label: "Intervals", data: ' + interval_effort + ', backgroundColor: "#ff8a3d", borderRadius: 4, stack: "stack" },'
+            '{ label: "Race", data: ' + race_effort + ', backgroundColor: "#e5484d", borderRadius: 4, stack: "stack" },'
+            '{ label: "Strength", data: ' + strength_data + ', backgroundColor: "#9b59b6", borderRadius: 4, stack: "stack" }'
         )
 
     return (
@@ -600,13 +608,13 @@ def build_email_chart_svg(chart_data, chart_type="miles"):
         # Draw from bottom up: strength, race, intervals, paddle
         y_bottom = bar_area_height
         if sh > 0:
-            bars += f'<rect x="{x}" y="{y_bottom - sh}" width="{bar_width}" height="{sh}" fill="#34c759" rx="2"/>'
+            bars += f'<rect x="{x}" y="{y_bottom - sh}" width="{bar_width}" height="{sh}" fill="#9b59b6" rx="2"/>'
             y_bottom -= sh
         if rh > 0:
-            bars += f'<rect x="{x}" y="{y_bottom - rh}" width="{bar_width}" height="{rh}" fill="#ff6b35" rx="2"/>'
+            bars += f'<rect x="{x}" y="{y_bottom - rh}" width="{bar_width}" height="{rh}" fill="#e5484d" rx="2"/>'
             y_bottom -= rh
         if ivh > 0:
-            bars += f'<rect x="{x}" y="{y_bottom - ivh}" width="{bar_width}" height="{ivh}" fill="#9b59b6" rx="2"/>'
+            bars += f'<rect x="{x}" y="{y_bottom - ivh}" width="{bar_width}" height="{ivh}" fill="#ff8a3d" rx="2"/>'
             y_bottom -= ivh
         if ph > 0:
             bars += f'<rect x="{x}" y="{y_bottom - ph}" width="{bar_width}" height="{ph}" fill="#3a7bd5" rx="2"/>'
@@ -623,11 +631,46 @@ def build_email_chart_svg(chart_data, chart_type="miles"):
 
 
 # ----------------------------------------
+# NEXT WORKOUT CARD COLOR
+# Each session type gets a very light tint. If the AI returns a type that isn't
+# in this list (or forgets it), the card falls back to light blue.
+# ----------------------------------------
+SESSION_TINTS = {
+    "EASY RECOVERY": "#eaf2fd",    # light blue
+    "LONG ENDURANCE": "#eaf7ee",   # light green
+    "INTERVALS": "#fff2e5",        # light orange (matches the Intervals bars)
+    "RACE DAY": "#fdecec",         # light red (matches the Race bars)
+    "REST DAY": "#f0f0f3",         # light gray
+}
+FALLBACK_TINT = "#eaf2fd"
+
+# Darker version of each tint, used for the bold session type in the card title
+SESSION_INK = {
+    "EASY RECOVERY": "#1f5fae",    # deeper blue
+    "LONG ENDURANCE": "#1e7a3c",   # deeper green
+    "INTERVALS": "#9c4a05",        # deeper orange
+    "RACE DAY": "#b3262b",         # deeper red
+    "REST DAY": "#5a5a63",         # deeper gray
+}
+FALLBACK_INK = "#1f5fae"
+
+
+# ----------------------------------------
 # BUILD HTML PAGE (web or email)
 # ----------------------------------------
 def build_html_page(chart_data, advice, tnrl_note):
     sections = parse_sections(advice)
     sections["STROKE TIP"] = linkify_source(sections["STROKE TIP"].strip())
+
+    # Next Workout card: bold session type in the title + tinted background
+    import html as _html
+    session_type = sections["SESSION TYPE"].strip().rstrip(".").upper()
+    next_tint = SESSION_TINTS.get(session_type, FALLBACK_TINT)
+    next_ink = SESSION_INK.get(session_type, FALLBACK_INK)
+    if session_type:
+        next_title = 'Next Workout → <b style="color:' + next_ink + ';">' + _html.escape(session_type.capitalize()) + '</b>'
+    else:
+        next_title = 'Next Workout'
 
     tnrl_html = ""
     if tnrl_note:
@@ -680,9 +723,9 @@ def build_html_page(chart_data, advice, tnrl_note):
         '<div class="chart-wrap"><canvas id="trainingChart"></canvas></div>'
         '<div class="legend">'
         '<div class="legend-item"><div class="legend-dot" style="background:#3a7bd5;"></div>Paddle</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#9b59b6;"></div>Intervals</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#ff6b35;"></div>Race</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#34c759;"></div>Strength</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#ff8a3d;"></div>Intervals</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#e5484d;"></div>Race</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#9b59b6;"></div>Strength</div>'
         '</div></div>'
 
         # Effort chart
@@ -691,15 +734,15 @@ def build_html_page(chart_data, advice, tnrl_note):
         '<div class="chart-wrap"><canvas id="effortChart"></canvas></div>'
         '<div class="legend">'
         '<div class="legend-item"><div class="legend-dot" style="background:#3a7bd5;"></div>Paddle</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#9b59b6;"></div>Intervals</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#ff6b35;"></div>Race</div>'
-        '<div class="legend-item"><div class="legend-dot" style="background:#34c759;"></div>Strength</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#ff8a3d;"></div>Intervals</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#e5484d;"></div>Race</div>'
+        '<div class="legend-item"><div class="legend-dot" style="background:#9b59b6;"></div>Strength</div>'
         '</div></div>'
 
         '<div class="card"><div class="card-label">Performance Summary</div>'
         '<div class="card-content">' + sections["PERFORMANCE SUMMARY"] + '</div></div>'
 
-        '<div class="card"><div class="card-label">Next Workout</div>'
+        '<div class="card" style="background:' + next_tint + ';"><div class="card-label">' + next_title + '</div>'
         '<div class="card-content">' + sections["NEXT WORKOUT"] + '</div></div>'
 
         '<div class="card"><div class="card-label">Stroke Tip</div>'
