@@ -205,6 +205,8 @@ def build_chart_data(activities):
             "strength_effort": 0,   # real Strava relative effort of weight sessions that day
             "strength_miles": 0.0,  # chart-only mile equivalent
             "suffer_score": 0,
+            "paddle_effort": 0,     # effort from steady paddles
+            "interval_effort": 0,   # effort from interval sessions (purple bar)
             "label": d.strftime("%a")[0],  # Single letter day: M T W T F S S
         }
 
@@ -235,8 +237,10 @@ def build_chart_data(activities):
             miles = round(act.get("distance", 0) / 1609.34, 2)
             if is_interval_session(name):
                 day_map[act_date]["interval"] += miles
+                day_map[act_date]["interval_effort"] += suffer
             else:
                 day_map[act_date]["paddle"] += miles
+                day_map[act_date]["paddle_effort"] += suffer
             day_map[act_date]["suffer_score"] += suffer
 
     return [day_map[d] for d in sorted(day_map.keys())]
@@ -513,7 +517,8 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         )
     else:
         # Effort / suffer score chart — same colors, different metric
-        paddle_effort = json.dumps([int(d["suffer_score"]) if (d["paddle"] > 0 or d["interval"] > 0) else 0 for d in chart_data])
+        paddle_effort = json.dumps([int(d["paddle_effort"]) for d in chart_data])
+        interval_effort = json.dumps([int(d["interval_effort"]) for d in chart_data])
         race_effort = json.dumps([int(d["suffer_score"]) if d["race"] > 0 else 0 for d in chart_data])
         strength_data = json.dumps([int(d["strength_effort"]) or (STRENGTH_DEFAULT_EFFORT if d["strength"] else 0) for d in chart_data])
         tooltip_cb = (
@@ -522,6 +527,7 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         )
         datasets = (
             '{ label: "Paddle", data: ' + paddle_effort + ', backgroundColor: "#3a7bd5", borderRadius: 4, stack: "stack" },'
+            '{ label: "Intervals", data: ' + interval_effort + ', backgroundColor: "#9b59b6", borderRadius: 4, stack: "stack" },'
             '{ label: "Race", data: ' + race_effort + ', backgroundColor: "#ff6b35", borderRadius: 4, stack: "stack" },'
             '{ label: "Strength", data: ' + strength_data + ', backgroundColor: "#34c759", borderRadius: 4, stack: "stack" }'
         )
@@ -561,7 +567,8 @@ def build_email_chart_svg(chart_data, chart_type="miles"):
         values_strength = [d["strength_miles"] for d in chart_data]
         unit = "mi"
     else:
-        values_paddle = [d["suffer_score"] if d["paddle"] > 0 else 0 for d in chart_data]
+        values_paddle = [d["paddle_effort"] for d in chart_data]
+        values_interval = [d["interval_effort"] for d in chart_data]
         values_race = [d["suffer_score"] if d["race"] > 0 else 0 for d in chart_data]
         values_strength = [d["strength_effort"] or (STRENGTH_DEFAULT_EFFORT if d["strength"] else 0) for d in chart_data]
         unit = "effort"
