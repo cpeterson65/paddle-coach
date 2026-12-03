@@ -60,6 +60,24 @@ SOURCE_LINKS = {
 }
 
 # ----------------------------------------
+# TNRL SEASON = DAYLIGHT SAVING TIME
+# Tuesday Night Race League runs while the clocks are on daylight saving time.
+# DST starts on the 2nd Sunday of March and ends on the 1st Sunday of November,
+# so this works out the right dates automatically every year (no hardcoding).
+# ----------------------------------------
+def nth_sunday(year, month, n):
+    first = datetime(year, month, 1).date()
+    days_to_sunday = (6 - first.weekday()) % 7
+    return first + timedelta(days=days_to_sunday + 7 * (n - 1))
+
+
+def in_tnrl_season(day):
+    start = nth_sunday(day.year, 3, 2)   # DST starts
+    end = nth_sunday(day.year, 11, 1)    # DST ends
+    return start <= day < end
+
+
+# ----------------------------------------
 # FIGURE OUT WHICH RACES ARE STILL UPCOMING
 # Automatically filters out races that have already passed
 # ----------------------------------------
@@ -150,6 +168,27 @@ def is_interval_session(name):
 
 
 # ----------------------------------------
+# WEIGHT TRAINING -> "EQUIVALENT PADDLING MILES" (CHARTS ONLY)
+# Strava gives every workout a Relative Effort score. On your steady paddles
+# (Oct-Dec 2026) you average about 4.25 effort points per mile paddled.
+# So a weight session's effort divided by 4.25 = the miles of easy paddling
+# that would have cost the same effort. This number is ONLY used to size the
+# green bar on the miles chart. It is not a Strava number and not a real distance.
+# ----------------------------------------
+EFFORT_PER_MILE = 4.25        # your typical effort points per paddled mile
+STRENGTH_MIN_MILES = 1.0      # tiny sessions still show a visible bar
+STRENGTH_MAX_MILES = 6.0      # cap so one very hard lift doesn't dwarf the paddling
+STRENGTH_DEFAULT_MILES = 3.0  # used when Strava has no effort score for the session
+STRENGTH_DEFAULT_EFFORT = 20  # same idea for the effort chart
+
+
+def strength_miles_from_effort(effort):
+    if not effort:
+        return STRENGTH_DEFAULT_MILES
+    return round(min(STRENGTH_MAX_MILES, max(STRENGTH_MIN_MILES, effort / EFFORT_PER_MILE)), 1)
+
+
+# ----------------------------------------
 # BUILD 14-DAY CHART DATA
 # Includes miles (paddle/race) and suffer score (relative effort) per day
 # ----------------------------------------
@@ -163,6 +202,8 @@ def build_chart_data(activities):
             "race": 0,
             "interval": 0,
             "strength": False,
+            "strength_effort": 0,   # real Strava relative effort of weight sessions that day
+            "strength_miles": 0.0,  # chart-only mile equivalent
             "suffer_score": 0,
             "label": d.strftime("%a")[0],  # Single letter day: M T W T F S S
         }
@@ -184,6 +225,8 @@ def build_chart_data(activities):
 
         if category == "strength":
             day_map[act_date]["strength"] = True
+            day_map[act_date]["strength_effort"] += suffer
+            day_map[act_date]["strength_miles"] += strength_miles_from_effort(suffer)
         elif category == "race":
             miles = round(act.get("distance", 0) / 1609.34, 2)
             day_map[act_date]["race"] += miles
@@ -338,7 +381,14 @@ def run_paddle_coach():
     today = now_eastern()
     is_tuesday = today.weekday() == 1
     tomorrow_is_tuesday = (today.weekday() + 1) % 7 == 1
-    tnrl_note = "Tonight is TNRL race night - enjoy the race, no additional workout needed!" if is_tuesday else ""
+    # Only show the TNRL banner / coach reminder while TNRL is in season (DST dates)
+    tnrl_season_today = in_tnrl_season(today.date())
+    tnrl_season_tomorrow = in_tnrl_season((today + timedelta(days=1)).date())
+    tnrl_note = "Tonight is TNRL race night - enjoy the race, no additional workout needed!" if (is_tuesday and tnrl_season_today) else ""
+    tnrl_rule = (
+        "- Tomorrow is a TNRL Tuesday: remind him about TNRL instead of prescribing a workout.\n"
+        if (tomorrow_is_tuesday and tnrl_season_tomorrow) else ""
+    )
 
     future_races = get_future_races()
     race_text = format_races_for_prompt(future_races)
@@ -389,7 +439,7 @@ def run_paddle_coach():
         "- In the 2 weeks before a race, taper: reduce volume, maintain some intensity.\n"
         "- In the week before a race, prescribe mostly easy paddling or rest.\n"
         "- On race day itself, just a brief warm-up paddle.\n"
-        "- If tomorrow is a Tuesday between March 1 and July 1, remind him about TNRL instead of prescribing a workout.\n"
+        + tnrl_rule +
         "- If a rest day is genuinely the right call, say so clearly and explain why.\n"
         "- Do NOT criticize a recent easy or short session — assume it was intentional recovery.\n"
         "Give type, duration, and a specific heart rate target or effort level.\n"
@@ -449,10 +499,10 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         paddle_data = json.dumps([round(d["paddle"], 2) for d in chart_data])
         interval_data = json.dumps([round(d["interval"], 2) for d in chart_data])
         race_data = json.dumps([round(d["race"], 2) for d in chart_data])
-        strength_data = json.dumps([3 if d["strength"] else 0 for d in chart_data])
+        strength_data = json.dumps([round(d["strength_miles"], 1) for d in chart_data])
         y_label = "Miles"
         tooltip_cb = (
-            'if (c.dataset.label === "Strength") return "Strength training";'
+            'if (c.dataset.label === "Strength") return "Strength training (about " + c.raw + " mi equivalent)";'
             'return c.dataset.label + ": " + c.raw + " mi";'
         )
         datasets = (
@@ -465,9 +515,9 @@ def build_chart_script(chart_data, canvas_id, chart_type="miles"):
         # Effort / suffer score chart — same colors, different metric
         paddle_effort = json.dumps([int(d["suffer_score"]) if (d["paddle"] > 0 or d["interval"] > 0) else 0 for d in chart_data])
         race_effort = json.dumps([int(d["suffer_score"]) if d["race"] > 0 else 0 for d in chart_data])
-        strength_data = json.dumps([20 if d["strength"] else 0 for d in chart_data])
+        strength_data = json.dumps([int(d["strength_effort"]) or (STRENGTH_DEFAULT_EFFORT if d["strength"] else 0) for d in chart_data])
         tooltip_cb = (
-            'if (c.dataset.label === "Strength") return "Strength training";'
+            'if (c.dataset.label === "Strength") return "Strength training effort: " + c.raw;'
             'return c.dataset.label + " effort: " + c.raw;'
         )
         datasets = (
@@ -508,12 +558,12 @@ def build_email_chart_svg(chart_data, chart_type="miles"):
         values_paddle = [d["paddle"] for d in chart_data]
         values_interval = [d["interval"] for d in chart_data]
         values_race = [d["race"] for d in chart_data]
-        values_strength = [3 if d["strength"] else 0 for d in chart_data]
+        values_strength = [d["strength_miles"] for d in chart_data]
         unit = "mi"
     else:
         values_paddle = [d["suffer_score"] if d["paddle"] > 0 else 0 for d in chart_data]
         values_race = [d["suffer_score"] if d["race"] > 0 else 0 for d in chart_data]
-        values_strength = [20 if d["strength"] else 0 for d in chart_data]
+        values_strength = [d["strength_effort"] or (STRENGTH_DEFAULT_EFFORT if d["strength"] else 0) for d in chart_data]
         unit = "effort"
 
     values_interval = locals().get('values_interval', [0]*14)

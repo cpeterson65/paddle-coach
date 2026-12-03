@@ -34,13 +34,13 @@ Open `races.py` and edit the list. Each race looks like this:
 ```python
 {
     "name": "Black Belt",
-    "location": "Miami, FL",
-    "date": "April 18, 2026",
+    "location": "Miami Rowing Club, Miami, FL",
+    "date": "April 17, 2027",
     "distance": "12 miles",
 },
 ```
 
-Races that have already passed are automatically filtered out — no need to delete them. Just update dates each year.
+Races that have already passed are automatically filtered out — no need to delete them. Keep the list in date order (earliest first), because the first future race is treated as your next race. Races without a confirmed date are left out until announced.
 
 ---
 
@@ -85,6 +85,8 @@ Two bar charts show the last 14 days using a single letter for day of week (M T 
 - **Miles — Last 14 Days:** Distance per day by activity type
 - **Relative Effort — Last 14 Days:** Strava's suffer score per day, using the same colors and time scale
 
+**Weight training on the charts:** On the effort chart, a weight session shows its real Strava Relative Effort. On the miles chart it is converted to "equivalent paddling miles" for display only: effort ÷ 4.25 (your average effort per paddled mile), with a 1-mile minimum, a 6-mile cap, and a 3-mile default if Strava has no effort score. The numbers live at the top of the chart section in `main.py` (`EFFORT_PER_MILE` etc.). This is an estimate, not a Strava metric.
+
 ---
 
 ## Coaching Logic
@@ -99,13 +101,13 @@ The AI plans workouts around your race calendar with these rules:
 - Never criticizes a recent easy/short session — assumes it was intentional recovery
 - Uses your actual HR zones when prescribing intensity targets
 - Shows the next 7 days as a calendar so race days are never confused with training days
-- Reminds you about TNRL on Tuesday evenings between March and July
+- Reminds you about TNRL on Tuesday evenings during daylight saving time (2nd Sunday of March to 1st Sunday of November)
 
 ---
 
 ## TNRL
 
-Tuesday Night Race League runs March through July. On Tuesday evenings the app shows a reminder banner instead of prescribing a workout. TNRL activities logged in Strava (with "tnrl" in the name) appear as Race (orange) in the charts.
+Tuesday Night Race League runs during daylight saving time (calculated automatically from the 2nd Sunday of March to the 1st Sunday of November). On Tuesday evenings the app shows a reminder banner instead of prescribing a workout. TNRL activities logged in Strava (with "tnrl" in the name) appear as Race (orange) in the charts.
 
 ---
 
