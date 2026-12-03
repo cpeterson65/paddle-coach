@@ -662,6 +662,11 @@ def build_html_page(chart_data, advice, tnrl_note):
     sections = parse_sections(advice)
     sections["STROKE TIP"] = linkify_source(sections["STROKE TIP"].strip())
 
+    # 14-day miles total for the Miles card title (real paddled distance only;
+    # the strength "equivalent miles" are chart-only and are NOT counted here)
+    total_miles = sum(d["paddle"] + d["interval"] + d["race"] for d in chart_data)
+    miles_total_text = f"{total_miles:.1f}".rstrip("0").rstrip(".")
+
     # Next Workout card: bold session type in the title + tinted background
     import html as _html
     session_type = sections["SESSION TYPE"].strip().rstrip(".").upper()
@@ -719,7 +724,7 @@ def build_html_page(chart_data, advice, tnrl_note):
 
         # Miles chart
         + '<div class="card">'
-        '<div class="card-label">Miles — Last 14 Days</div>'
+        '<div class="card-label">' + miles_total_text + ' Miles — Last 14 Days</div>'
         '<div class="chart-wrap"><canvas id="trainingChart"></canvas></div>'
         '<div class="legend">'
         '<div class="legend-item"><div class="legend-dot" style="background:#3a7bd5;"></div>Paddle</div>'
