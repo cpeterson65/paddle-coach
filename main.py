@@ -742,7 +742,7 @@ def build_html_page(chart_data, advice, tnrl_note):
         '<div class="card"><div class="card-label">Performance Summary</div>'
         '<div class="card-content">' + sections["PERFORMANCE SUMMARY"] + '</div></div>'
 
-        '<div class="card" style="background:' + next_tint + ';"><div class="card-label">' + next_title + '</div>'
+        '<div class="card" style="background:' + next_tint + '; border:1.5px solid ' + next_ink + '55; padding:20.5px 22.5px;"><div class="card-label">' + next_title + '</div>'
         '<div class="card-content">' + sections["NEXT WORKOUT"] + '</div></div>'
 
         '<div class="card"><div class="card-label">Stroke Tip</div>'
